@@ -14,7 +14,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 # SPDX-License-Identifier: GPLv3
 
-import datetime
+from datetime import datetime
 
 import numpy as np
 import numpy.testing as npt
@@ -178,7 +178,7 @@ class TestLongmanTimeFunctions:
             ("2024-01-01T00:00:00", 0.0),
             ("2024-01-01T12:00:00", 12.0),
             ("2024-01-01T23:59:59", 23.99972222222222),
-            (datetime.datetime(2024, 1, 1, 6, 30, 0), 6.5),
+            (datetime(2024, 1, 1, 6, 30, 0), 6.5),
             (pd.Timestamp("2024-01-01 18:15:30"), 18.258333333333333),
         ],
     )
