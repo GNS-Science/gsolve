@@ -326,9 +326,10 @@ def g_solver_lstsq(  # ruff: ignore[too-many-positional-arguments]
     else:
         n_parameters = n_sites + (2 * n_loops)
 
-    n_constraints = (
-        n_sites if method in {SolverMethod.NORMAL, SolverMethod.CONSTRAINED} else n_ties
-    )
+    if method in {SolverMethod.NORMAL, SolverMethod.DECOUPLED}:
+        n_constraints = n_sites
+    else:
+        n_constraints = n_ties
 
     # Predefine design and constraint matrices and right hand vectors
     A = np.zeros((n_obs, n_parameters))
