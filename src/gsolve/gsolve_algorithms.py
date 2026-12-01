@@ -326,7 +326,10 @@ def g_solver_lstsq(  # ruff: ignore[too-many-positional-arguments]
     else:
         n_parameters = n_sites + (2 * n_loops)
 
-    n_constraints = n_sites if method in {1, 2} else n_ties
+    if method in {SolverMethod.NORMAL, SolverMethod.DECOUPLED}:
+        n_constraints = n_sites
+    else:
+        n_constraints = n_ties
 
     # Predefine design and constraint matrices and right hand vectors
     A = np.zeros((n_obs, n_parameters))
@@ -340,7 +343,7 @@ def g_solver_lstsq(  # ruff: ignore[too-many-positional-arguments]
             if obs_site_id[i] == site_ids[j]:
                 A[i, j] = 1
                 b[i] = obs_g[i]
-            if method == 2:
+            if method == SolverMethod.DECOUPLED:
                 # Loop to decouple Tie Stations from the rest of the equations
                 for k in range(n_ties):
                     if obs_site_id[i] == ties_site_id[k]:
@@ -369,17 +372,17 @@ def g_solver_lstsq(  # ruff: ignore[too-many-positional-arguments]
     for k in range(n_sites):
         for j in range(n_ties):
             if site_ids[k] == ties_site_id[j]:
-                if method in {1, 2}:
+                if method in {SolverMethod.NORMAL, SolverMethod.DECOUPLED}:
                     C[k, k] = 1
                     d[k] = ties_g[j]
                     break
-                if method == 3:
+                if method == SolverMethod.CONSTRAINED:
                     C[j, k] = 1
                     d[j] = ties_g[j]
 
     ###############################################################
     # Combine design and constraint matrices and right hand vectors
-    if method in {1, 2}:
+    if method in {SolverMethod.NORMAL, SolverMethod.DECOUPLED}:
         E = np.vstack((A, C))
         f = np.vstack((b, d))
     else:  # method 3
@@ -424,7 +427,7 @@ def g_solver_lstsq(  # ruff: ignore[too-many-positional-arguments]
 
         ###############################################################
         # Re-combine design and constraint matrices and right hand vectors
-        if method in {1, 2}:
+        if method in {SolverMethod.NORMAL, SolverMethod.DECOUPLED}:
             E = np.vstack((A, C))
             f = np.vstack((b, d))
         else:
