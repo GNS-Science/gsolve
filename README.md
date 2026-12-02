@@ -42,11 +42,8 @@
 <tr>
   <td>Publications</td>
   <td>
-    <!--<a href="https://doi.org/">-->
-    <!--<img src="https://zenodo.org/badge/DOI/" alt="zenodo reference">-->
-    </a>
-    <!--<a style="border-width:0" href="https://doi.org/">
-    <!--<img src="https://joss.theoj.org/papers/status.svg" alt="DOI badge" >-->
+    <a href="https://joss.theoj.org/papers/2f6dd2f7eace7927659df5dd74fe685f">
+    <img src="https://joss.theoj.org/papers/2f6dd2f7eace7927659df5dd74fe685f/status.svg" alt="publication badge" >
     </a>
   </td>
 </tr>
