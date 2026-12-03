@@ -369,6 +369,120 @@ class TestSolutionValues:
 
 
 # ---------------------------------------------------------------------------
+# Drift fit R-squared
+# ---------------------------------------------------------------------------
+
+
+def _expected_r_squared(
+    residual: list[float], timedelta: list[float], drift: float
+) -> float:
+    """Reference R² for the drift line: y = residual + drift * t."""
+    res = np.asarray(residual)
+    y = res + drift * np.asarray(timedelta)
+    return 1.0 - np.sum(res**2) / np.sum((y - y.mean()) ** 2)
+
+
+def _results_with(
+    residuals: np.ndarray,
+    drift: np.ndarray,
+    mask: np.ndarray,
+    use_loops: bool = True,
+) -> GSolveResults:
+    r = GSolveResults(
+        method=1,
+        use_loops=use_loops,
+        calculate_calibration_factor=False,
+        percentile_clipping=95.0,
+    )
+    r.set_inputs(_make_obs_df(), _make_ref_df())
+    r.set_solutions(
+        (
+            np.array([980150.0, 980250.0]),
+            residuals,
+            np.ones(2) * 0.01,
+            drift,
+            np.zeros_like(drift),
+            None,
+            mask,
+        )
+    )
+    return r
+
+
+class TestDriftRSquared:
+    residuals = np.array([0.01, -0.02, 0.03, 0.0, -0.01])
+
+    def test_r_squared_column_present(self):
+        r = _make_results()
+        assert "r_squared" in r.loop_solution.columns
+
+    def test_r_squared_per_loop_value(self):
+        r = _results_with(self.residuals, np.array([0.1, 0.2]), np.ones(5, bool))
+        expected = _expected_r_squared([0.01, -0.02, 0.03], [0.0, 0.5, 1.0], 0.1)
+        assert r.loop_solution.loc["L1", "r_squared"] == pytest.approx(expected)
+
+    def test_r_squared_nan_when_fewer_than_three_obs(self):
+        # L2 has only two observations
+        r = _results_with(self.residuals, np.array([0.1, 0.2]), np.ones(5, bool))
+        assert np.isnan(r.loop_solution.loc["L2", "r_squared"])
+
+    def test_r_squared_excludes_clipped_obs(self):
+        mask = np.array([True, True, True, False, True])
+        residuals = np.array([0.01, -0.02, 0.03, 0.0, -0.01])
+        clipped = _results_with(residuals, np.array([0.1, 0.2]), mask)
+        # changing a clipped residual must not change R²
+        residuals_alt = residuals.copy()
+        residuals_alt[3] = 5.0
+        clipped_alt = _results_with(residuals_alt, np.array([0.1, 0.2]), mask)
+        assert clipped.loop_solution.loc["L1", "r_squared"] == pytest.approx(
+            clipped_alt.loop_solution.loc["L1", "r_squared"]
+        )
+
+    def test_r_squared_nan_when_no_variation(self):
+        # zero residuals and zero drift -> SS_tot == 0
+        r = _results_with(np.zeros(5), np.array([0.0, 0.0]), np.ones(5, bool))
+        assert np.isnan(r.loop_solution.loc["L1", "r_squared"])
+
+    def test_r_squared_single_value_without_loops(self):
+        r = _results_with(
+            self.residuals, np.array([0.1]), np.ones(5, bool), use_loops=False
+        )
+        expected = _expected_r_squared(
+            list(self.residuals), [0.0, 0.5, 1.0, 0.0, 0.5], 0.1
+        )
+        np.testing.assert_allclose(r.loop_solution["r_squared"].to_numpy(), expected)
+
+
+class TestPrintDriftFitSummary:
+    def test_prints_each_loop_with_r_squared(self, capsys: pytest.CaptureFixture):
+        residuals = np.array([0.01, -0.02, 0.03, 0.0, -0.01])
+        mask = np.array([True, True, True, False, True])
+        r = _results_with(residuals, np.array([0.1, 0.2]), mask)
+
+        r.print_drift_fit_summary()
+
+        out = capsys.readouterr().out
+        assert "Drift fit R²" in out
+        for col in ("n_obs_used", "drift", "r_squared"):
+            assert col in out
+        lines = {line.split()[0]: line.split() for line in out.splitlines()[2:]}
+        assert lines["L1"][1] == "3"
+        assert lines["L2"][1] == "1"  # one L2 observation was clipped
+        assert float(lines["L1"][3]) == pytest.approx(
+            r.loop_solution.loc["L1", "r_squared"], abs=1e-4
+        )
+        assert lines["L2"][3] == "NaN"
+
+    def test_notes_single_curve_without_loops(self, capsys: pytest.CaptureFixture):
+        residuals = np.array([0.01, -0.02, 0.03, 0.0, -0.01])
+        r = _results_with(residuals, np.array([0.1]), np.ones(5, bool), False)
+
+        r.print_drift_fit_summary()
+
+        assert "single drift curve" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
 # Plotting: plot_residual_cdf
 # ---------------------------------------------------------------------------
 
@@ -476,6 +590,16 @@ class TestPlotResidualDrift:
         assert isinstance(ax, plt.Axes)
         assert "drift" in ax.get_ylabel()
         assert "mGal" in ax.get_ylabel()
+
+    def test_drift_curve_legend_shows_r_squared(self):
+        r = _make_plot_results()
+        ax = r.plot_residual_drift(loop="L1", show=False)
+        legend = ax.get_legend()
+        assert legend is not None
+        texts = [t.get_text() for t in legend.get_texts()]
+        r2 = r.loop_solution.loc["L1", "r_squared"]
+        drift_label = next(t for t in texts if t.startswith("drift curve"))
+        assert f"R² = {r2:.3f}" in drift_label
 
     def test_stem_plot_without_drift(self):
         r = _make_plot_results()

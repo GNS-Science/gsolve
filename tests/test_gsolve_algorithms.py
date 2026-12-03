@@ -167,8 +167,34 @@ class TestCallGSolveLstsq:
         assert result.obs_solution.shape[0] == obs.shape[0]
         assert set(result.site_solution.index) == {"A", "B"}
 
+    def test_verbose_prints_drift_fit_summary(
+        self, capsys: pytest.CaptureFixture
+    ) -> None:
+        call_gsolve_lstsq(obs=_obs_df(), ref_sites=_ref_df(), method=1)
+
+        assert "Drift fit R²" in capsys.readouterr().out
+
+    def test_verbose_false_prints_nothing(self, capsys: pytest.CaptureFixture) -> None:
+        call_gsolve_lstsq(obs=_obs_df(), ref_sites=_ref_df(), method=1, verbose=False)
+
+        assert capsys.readouterr().out == ""
+
 
 class TestCallGSolveCalibration:
+    def test_verbose_prints_drift_fit_summary(
+        self, capsys: pytest.CaptureFixture
+    ) -> None:
+        obs = _obs_df(include_meter_reading=True)
+        call_gsolve_calibration(obs=obs, ref_sites=_ref_df(), method=1)
+
+        assert "Drift fit R²" in capsys.readouterr().out
+
+    def test_verbose_false_prints_nothing(self, capsys: pytest.CaptureFixture) -> None:
+        obs = _obs_df(include_meter_reading=True)
+        call_gsolve_calibration(obs=obs, ref_sites=_ref_df(), method=1, verbose=False)
+
+        assert capsys.readouterr().out == ""
+
     def test_no_tie_sites_raises(self) -> None:
         obs = _obs_df(include_meter_reading=True)
         ref = _ref_df(index=["X", "Y"])
@@ -284,6 +310,36 @@ class TestGSolverLstsqBranches:
         assert cal is None
         assert mask.dtype == bool
         assert np.all(mask)
+
+    def test_use_loops_false_recovers_drift_across_multiple_loops(self) -> None:
+        """Regression: a single drift curve must be fit when loop ids are not 1.
+
+        Readings are true gravity (A=1000, B=1002) plus 0.05 mGal/hr drift in
+        both loops. The design matrix models obs = g - baseline - drift * t, so
+        the solved drift is -0.05 and the residuals are zero.
+        """
+        timedelta = np.array([0.0, 0.5, 1.0, 0.0, 0.5, 1.0])
+        site_ids = np.array(["A", "B", "A", "B", "A", "B"])
+        true_g = np.where(site_ids == "A", 1000.0, 1002.0)
+
+        gravity, residuals, _, drift, baseline, _, _ = g_solver_lstsq(
+            obs_g=true_g + 0.05 * timedelta,
+            obs_site_id=site_ids,
+            obs_timedelta=timedelta,
+            obs_loop=np.array(["L1", "L1", "L1", "L2", "L2", "L2"]),
+            ties_site_id=np.array(["A"]),
+            ties_g=np.array([1000.0]),
+            method=1,
+            use_loops=False,
+            calculate_calibration_factor=False,
+            percentile_clipping=100.0,
+        )
+
+        assert drift.shape == (1,)
+        assert drift[0] == pytest.approx(-0.05)
+        assert baseline[0] == pytest.approx(0.0, abs=1e-9)
+        np.testing.assert_allclose(gravity.ravel(), [1000.0, 1002.0])
+        np.testing.assert_allclose(residuals[:6].ravel(), 0.0, atol=1e-9)
 
     def test_method_3_executes_and_returns_expected_shapes(self) -> None:
         kwargs = _solver_inputs(use_two_loops=True)
