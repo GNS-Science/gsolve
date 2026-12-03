@@ -125,6 +125,14 @@ class TestGSolveReportAssembly:
         assert not any(c.endswith("_duplicate") for c in report.site_data.columns)
         assert not any(c.endswith("_duplicate") for c in report.obs_data.columns)
 
+    def test_loop_data_includes_drift_r_squared(self) -> None:
+        obs = _make_observations()
+        report = GSolveReport(
+            observations=obs, sites=_make_sites(), results=_make_results(obs)
+        )
+
+        assert "r_squared" in report.loop_data.columns
+
     def test_params_sections_are_populated(self) -> None:
         obs = _make_observations()
         sites = _make_sites()

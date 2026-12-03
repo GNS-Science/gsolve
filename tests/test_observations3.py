@@ -143,6 +143,21 @@ class TestGravitySurvey:
         assert surv_merged.observations.data.size == surv_1.observations.data.size * 2
         assert surv_merged.sites.data.size == surv_1.sites.data.size * 2
 
+    @pytest.mark.parametrize("solve", ["solve_lstsq", "solve_calibration_factor"])
+    @pytest.mark.parametrize("verbose", [True, False])
+    def test_solve_verbose_controls_drift_summary(
+        self, solve: str, verbose: bool, capsys: pytest.CaptureFixture
+    ) -> None:
+        survey = _make_survey()
+        survey.set_calibration_factor(1.0)
+        survey.calculate_tide_corrected_gravity()
+        survey.set_reference_gravity(ReferenceGravity(site_id=["S1"], gravity=[1.0]))
+        capsys.readouterr()  # discard output from setup
+
+        getattr(survey, solve)(method=1, verbose=verbose)
+
+        assert ("Drift fit R²" in capsys.readouterr().out) is verbose
+
     def test_merge_bad_other(self):
         surv_1 = _make_survey()
         with pytest.raises(
