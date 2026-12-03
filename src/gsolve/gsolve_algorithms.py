@@ -39,6 +39,8 @@ def call_gsolve_lstsq(
     method: SolverMethod | int,
     percentile_clipping: float = 100,
     use_loops: bool = True,
+    *,
+    verbose: bool = True,
 ) -> GSolveResults:
     """Calculate drift and adjust gravity observations.
 
@@ -68,6 +70,10 @@ def call_gsolve_lstsq(
 
             - ``True`` : drift curves are fit to each loop.
             - ``False`` : a single drift curve is fit to all observations.
+
+    verbose : bool, default True
+        If True, print the drift rate and drift-fit R² for each loop when the
+        solve finishes (see ``GSolveResults.print_drift_fit_summary``).
 
     Returns
     -------
@@ -119,6 +125,8 @@ def call_gsolve_lstsq(
     )
     results_obj.set_inputs(obs, ref_sites)
     results_obj.set_solutions(results)
+    if verbose:
+        results_obj.print_drift_fit_summary()
     return results_obj
 
 
@@ -128,6 +136,8 @@ def call_gsolve_calibration(
     method: SolverMethod | int = SolverMethod.DECOUPLED,
     percentile_clipping: float = 100,
     use_loops: bool = True,
+    *,
+    verbose: bool = True,
 ) -> GSolveResults:
     """Calculate calibration factor for a gravity meter.
 
@@ -160,6 +170,10 @@ def call_gsolve_calibration(
 
             - ``True`` : drift curves are fit to each loop.
             - ``False`` : a single drift curve is fit to all observations.
+
+    verbose : bool, default True
+        If True, print the drift rate and drift-fit R² for each loop when the
+        solve finishes (see ``GSolveResults.print_drift_fit_summary``).
 
     Returns
     -------
@@ -216,6 +230,8 @@ def call_gsolve_calibration(
     )
     results_obj.set_inputs(obs, ref_sites)
     results_obj.set_solutions(results)
+    if verbose:
+        results_obj.print_drift_fit_summary()
     return results_obj
 
 
@@ -318,8 +334,14 @@ def g_solver_lstsq(  # ruff: ignore[too-many-positional-arguments]
 
     mask = np.ones((n_obs,), dtype=bool)
 
-    loop_ids = np.unique(obs_loop) if use_loops else np.asarray([1])
-    n_loops = len(loop_ids)
+    # Index of each observation's drift/baseline parameters: one pair per loop,
+    # or a single pair shared by every observation when use_loops is False.
+    if use_loops:
+        loop_ids, obs_loop_index = np.unique(obs_loop, return_inverse=True)
+        n_loops = len(loop_ids)
+    else:
+        obs_loop_index = np.zeros(n_obs, dtype=int)
+        n_loops = 1
 
     if calculate_calibration_factor:
         n_parameters = n_sites + (2 * n_loops) + 1
@@ -352,11 +374,9 @@ def g_solver_lstsq(  # ruff: ignore[too-many-positional-arguments]
                         break
 
         # Gravimeter zero-reading and drift
-        for n in range(n_loops):
-            if obs_loop[i] == loop_ids[n]:
-                A[i, n_sites + (2 * n)] = -1
-                A[i, n_sites + (2 * n) + 1] = -float(obs_timedelta[i])
-                break
+        n = int(obs_loop_index[i])
+        A[i, n_sites + (2 * n)] = -1
+        A[i, n_sites + (2 * n) + 1] = -float(obs_timedelta[i])
 
         # Calibration factor
         if calculate_calibration_factor:

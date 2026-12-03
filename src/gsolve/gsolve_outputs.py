@@ -35,6 +35,28 @@ __all__ = ["GSolveResults", "GSolveSolutionParameters"]
 
 type _PlotGravityUnit = Literal["uGal", "mGal", "mgal", "ugal"]
 
+_MIN_OBS_FOR_R_SQUARED = 3
+
+
+def _linear_drift_r_squared(obs: pd.DataFrame, drift: float) -> float:
+    """Coefficient of determination of a linear drift fit.
+
+    The drift signal is ``y = residual + drift * timedelta`` (as plotted by
+    ``GSolveResults.plot_residual_drift``) and ``R² = 1 - SS_res / SS_tot``
+    with ``SS_res = sum(residual**2)`` and ``SS_tot = sum((y - mean(y))**2)``.
+
+    Returns NaN when there are fewer than three observations or ``y`` has no
+    variation, as R² is not meaningful in those cases.
+    """
+    if len(obs) < _MIN_OBS_FOR_R_SQUARED:
+        return np.nan
+    residual = obs["residual"].to_numpy(dtype=float)
+    y = residual + drift * obs["timedelta"].to_numpy(dtype=float)
+    ss_tot = float(np.sum((y - y.mean()) ** 2))
+    if ss_tot == 0.0:
+        return np.nan
+    return 1.0 - float(np.sum(residual**2)) / ss_tot
+
 
 class GSolveSolutionParameters(GSolveParameters):
     """Class to store input parameters and solution metadata for a Gsolve solution.
@@ -153,6 +175,12 @@ class GSolveResults:
 
         .. math:: g_{abs} = g_{obs} + g_{adj}
 
+        Column 'r_squared' is the coefficient of determination of the drift line,
+        computed from active observations as :math:`1 - SS_{res} / SS_{tot}`, where
+        the drift signal is ``residual + drift * timedelta``.  NaN if fewer than
+        three active observations or no variation.  With ``use_loops=False`` a
+        single value is computed over all observations and repeated on every row.
+
     site_solution : DataFrame
         The final 'absolute_gravity' solution for each site after adjustment, with
         solution statistics.
@@ -241,7 +269,6 @@ class GSolveResults:
             },
         ).sort_index()
 
-        # TODO: R-squared value column
         loops = obs["loop"].value_counts().sort_index()
         self.loop_solution = pd.DataFrame(
             index=loops.index,
@@ -251,6 +278,46 @@ class GSolveResults:
                 "baseline": np.atleast_1d(baseline.squeeze()),
             },
         ).sort_index()
+        self.loop_solution["r_squared"] = self._drift_r_squared()
+
+    def _drift_r_squared(self) -> np.ndarray:
+        """R² of the drift line for each loop, using active observations only.
+
+        With ``use_loops=False`` a single drift curve is fit, so one R² is
+        computed over all active observations and repeated for every loop row.
+        """
+        active = self.obs_solution.loc[self.obs_solution["active"]]
+        if not self.params.use_loops:
+            drift = float(self.loop_solution["drift"].iloc[0])
+            r2 = _linear_drift_r_squared(active, drift)
+            return np.full(len(self.loop_solution), r2)
+
+        by_loop = dict(list(active.groupby("loop")))
+        return np.array(
+            [
+                _linear_drift_r_squared(by_loop.get(str(loop), active.iloc[:0]), drift)
+                for loop, drift in self.loop_solution["drift"].items()
+            ]
+        )
+
+    def print_drift_fit_summary(self) -> None:
+        """Print the drift rate and drift-fit R² for each loop to stdout."""
+        active = self.obs_solution.loc[self.obs_solution["active"], "loop"]
+        n_used = active.value_counts()
+        loops = self.loop_solution.index
+        table = pd.DataFrame(
+            {
+                "loop": loops.astype(str),
+                "n_obs_used": [int(n_used.get(str(loop), 0)) for loop in loops],
+                "drift": self.loop_solution["drift"].to_numpy(),
+                "r_squared": self.loop_solution["r_squared"].to_numpy(),
+            }
+        )
+        title = "Drift fit R² (active observations)"
+        if not self.params.use_loops:
+            title += ", single drift curve fit to all loops"
+        body = table.to_string(index=False, float_format="{:.4f}".format)
+        print(f"{title}:\n{body}")  # ruff: ignore[print]
 
     def plot_residual_cdf(
         self,
@@ -442,6 +509,7 @@ class GSolveResults:
         y_col: str = "residual"
 
         drift = float(self.loop_solution.loc[loop, "drift"])
+        r_squared = float(self.loop_solution.loc[loop, "r_squared"])
         m_loop = self.obs_solution["loop"].eq(loop)
         m_active = self.obs_solution["active"].eq(True)
 
@@ -472,7 +540,10 @@ class GSolveResults:
                 df[x_col],
                 drift_y,
                 c="orange",
-                label=f"drift curve ({drift:{precision}} {unit_label}/hr)",
+                label=(
+                    f"drift curve ({drift:{precision}} {unit_label}/hr, "
+                    f"R² = {r_squared:.3f})"
+                ),
             )
             ax.set_ylabel(f"{y_col} + drift ({unit_label})")
             ax.set_title(

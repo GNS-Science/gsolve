@@ -1789,6 +1789,8 @@ class GravitySurvey:
         method: SolverMethod | int,
         percentile_clipping: float = 100,
         use_loops: bool = True,
+        *,
+        verbose: bool = True,
     ) -> GSolveResults:
         """Perform network adjustment on gravity observations.
 
@@ -1807,6 +1809,9 @@ class GravitySurvey:
         use_loops : bool, default=True
             If True, compute drift on a loop-by-loop basis. If False, compute a single
             drift adjustment for all data.
+        verbose : bool, default=True
+            If True, print the drift rate and drift-fit R² for each loop when the
+            solve finishes.
 
         Returns
         -------
@@ -1831,6 +1836,7 @@ class GravitySurvey:
             method=method,
             percentile_clipping=percentile_clipping,
             use_loops=use_loops,
+            verbose=verbose,
         )
         return results
 
@@ -1839,6 +1845,8 @@ class GravitySurvey:
         method: SolverMethod | int = SolverMethod.DECOUPLED,
         percentile_clipping: float = 100,
         use_loops: bool = True,
+        *,
+        verbose: bool = True,
     ) -> GSolveResults:
         """Solve for gravity meter calibration factor.
 
@@ -1854,6 +1862,9 @@ class GravitySurvey:
         use_loops : bool, default=True
             If True, compute drift on a loop-by-loop basis. If False, compute a single
             drift adjustment for all data.
+        verbose : bool, default=True
+            If True, print the drift rate and drift-fit R² for each loop when the
+            solve finishes.
 
         Returns
         -------
@@ -1886,6 +1897,7 @@ class GravitySurvey:
             method=method,
             percentile_clipping=percentile_clipping,
             use_loops=use_loops,
+            verbose=verbose,
         )
         return results
 
