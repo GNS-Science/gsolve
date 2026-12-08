@@ -158,7 +158,7 @@ results = survey.solve_lstsq(
     method=SolverMethod.DECOUPLED,
     use_loops=True,
     percentile_clipping=95,
-    verbose=True
+    verbose=True,
 )
 
 # results.site_solution contains the adjusted gravity per station
