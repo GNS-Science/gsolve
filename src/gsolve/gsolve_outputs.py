@@ -53,7 +53,7 @@ def _linear_drift_r_squared(obs: pd.DataFrame, drift: float) -> float:
     residual = obs["residual"].to_numpy(dtype=float)
     y = residual + drift * obs["timedelta"].to_numpy(dtype=float)
     ss_tot = float(np.sum((y - y.mean()) ** 2))
-    if ss_tot == 0.0:
+    if np.isclose(ss_tot, 0.0):
         return np.nan
     return 1.0 - float(np.sum(residual**2)) / ss_tot
 
