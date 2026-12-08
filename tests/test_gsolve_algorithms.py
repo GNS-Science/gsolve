@@ -177,7 +177,7 @@ class TestCallGSolveLstsq:
     def test_verbose_false_prints_nothing(self, capsys: pytest.CaptureFixture) -> None:
         call_gsolve_lstsq(obs=_obs_df(), ref_sites=_ref_df(), method=1, verbose=False)
 
-        assert capsys.readouterr().out == ""
+        assert capsys.readouterr().out == ""  # ruff: ignore[compare-to-empty-string]
 
 
 class TestCallGSolveCalibration:
@@ -193,7 +193,7 @@ class TestCallGSolveCalibration:
         obs = _obs_df(include_meter_reading=True)
         call_gsolve_calibration(obs=obs, ref_sites=_ref_df(), method=1, verbose=False)
 
-        assert capsys.readouterr().out == ""
+        assert capsys.readouterr().out == ""  # ruff: ignore[compare-to-empty-string]
 
     def test_no_tie_sites_raises(self) -> None:
         obs = _obs_df(include_meter_reading=True)
