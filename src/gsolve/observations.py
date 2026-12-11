@@ -31,6 +31,7 @@ import mplcursors
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
+from matplotlib.collections import LineCollection
 from pydantic import field_validator
 
 from gsolve.core._typing import (
@@ -1238,7 +1239,7 @@ class GravityObservations(GSolveTable):
             fig.show()
         return fig, ax
 
-    def _make_network(self, sites: GravitySites) -> pd.DataFrame:
+    def _make_network(self, sites: GravitySites) -> tuple[pd.DataFrame, pd.Series]:
         station_order = (
             self.data.assign(
                 group=self.data["site_id"].ne(self.data["site_id"].shift()).cumsum()
@@ -1267,6 +1268,7 @@ class GravityObservations(GSolveTable):
         plot_stn_labels: bool = False,
         ax: plt.Axes | None = None,
         show: bool = True,
+        show_site_ids: bool = True,
         **kwargs,
     ) -> tuple[plt.Figure, plt.Axes]:
         """
@@ -1292,6 +1294,9 @@ class GravityObservations(GSolveTable):
         show : bool, default=True
             Whether to call fig.show() to display the plot. If False, the figure
             will be created but not displayed.
+        show_site_ids : bool, default=True
+            Show site_id as a popout when mouse pointer hovers on a plotted point.
+            Only works with interactive plot backends.
         kwargs : dict
             Optional keyword arguments passed directly to matplotlib.pyplot.plot().
 
@@ -1315,19 +1320,37 @@ class GravityObservations(GSolveTable):
             raise TypeError(msg)
 
         network_df, station_occupations = self._make_network(sites)
-        ax.plot(network_df.longitude, network_df.latitude, **kwargs)
-        ax.scatter(
+
+        loop_lines = []
+        loop_ids = []
+        for i, loop_df in network_df.groupby("loop"):
+            loop_ids.append(i)
+            loop_lines.append(loop_df.loc[:, ["longitude", "latitude"]].to_numpy())
+        n_loop = len(loop_ids)
+        cmap_src = "tab20" if n_loop <= 20 else "rainbow"
+        loop_cmap = plt.get_cmap(name=cmap_src, lut=len(loop_ids))
+        lc = LineCollection(
+            loop_lines,
+            colors=loop_cmap(range(len(loop_ids))),
+            label="loop_id",
+        )
+        loops_plot = ax.add_collection(lc)
+
+        sites_plot = ax.scatter(
             x=sites.data.longitude.to_numpy(),
             y=sites.data.latitude.to_numpy(),
             s=station_occupations * marker_scale_factor,
-            label="n_occupations",
-            **kwargs,
+            marker="o",
+            edgecolors=["black" if t else "gray" for t in sites.data["gsolve_tie"]],
+            facecolors="none",
+            zorder=2.0,
         )
+
         if plot_stn_labels:
             for long, lat, site in zip(
-                sites.data.longitude.to_numpy(),
-                sites.data.latitude.to_numpy().to_numpy(),
-                sites.data.index.to_numpy(),
+                sites.data.longitude,
+                sites.data.latitude,
+                sites.data.index,
                 strict=False,
             ):
                 ax.text(long, lat, site, ha="left", va="bottom")
@@ -1336,7 +1359,25 @@ class GravityObservations(GSolveTable):
         ax.set_xlabel("longitude")
         ax.set_ylabel("latitude")
         ax.set_title("Survey network")
-        plt.legend(loc="best")
+        ax.legend(loc="best")
+
+        if show_site_ids:
+            cursor = mplcursors.cursor([sites_plot, loops_plot], hover=2)
+
+            @cursor.connect("add")
+            def on_add(sel):
+                if not isinstance(sel.artist, LineCollection):
+                    i = round(sel.index)
+                    site_id = sites.data.index[i]
+                    annotation_txt = f"{site_id}"
+                    if sites.data.loc[site_id, "gsolve_tie"]:
+                        annotation_txt = annotation_txt + " (reference)"
+                    sel.annotation.set_text(annotation_txt)
+                else:
+                    i = round(sel.index[0])
+                    annotation_txt = f"loop {loop_ids[i]}"
+                    sel.annotation.set_text(annotation_txt)
+
         if savefilename is not None:
             fout = pathlib.Path(savefilename)
             fout = fout.parent / f"{fout.stem}{fout.suffix}"

@@ -27,6 +27,7 @@ Bouguer
 Bullard
 burocrata
 capsys
+cmap
 contextily
 copybutton
 corrgrav
@@ -42,6 +43,7 @@ driftcorr
 DSIR
 earthtide
 ecdf
+edgecolors
 elevgps
 elevuser
 Elsevier
@@ -52,6 +54,7 @@ Eterna
 ETGTAB
 etide
 extlinks
+facecolors
 Fatiando
 Fehr
 figsize
@@ -98,6 +101,7 @@ lamda
 latgps
 latuser
 linalg
+linestyle
 LLMS
 lmbda
 lodtidecor
@@ -116,6 +120,7 @@ milligal
 milligals
 minversion
 Moritz
+mplcursors
 multistation
 ndarray
 ndigits
@@ -130,6 +135,7 @@ perc
 pgtide
 pinv
 poletidecor
+popout
 prek
 pydata
 pydatetime
@@ -200,3 +206,4 @@ ydim
 ylabel
 yticks
 zcol
+zorder
