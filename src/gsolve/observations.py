@@ -49,6 +49,7 @@ from gsolve.core.data import (
     _concat_gsolvetable_dataframes_with_fill,
 )
 from gsolve.core.excel_io import write_excel_worksheet
+from gsolve.core.plot_utils import set_datetime_secondary_axis
 from gsolve.core.utils import (
     GSolveDataWarning,
     GSolveUserWarning,
@@ -1390,25 +1391,47 @@ class GravityObservations(GSolveTable):
 
         return fig, ax
 
-    def plot_site_visits(self, loop: str) -> None:
+    def plot_site_visits(
+        self,
+        loop: Any,
+        ax: plt.Axes | None = None,
+    ) -> None:
         """
         Plot the order of station visits for each loop.
 
         Parameters
         ----------
         loop : str
-            Loop number to plot.
+            Loop to plot.
 
         """
-        df = self.data.loc[self.data["loop"].eq(loop)]
+        loop = str(loop)
+        loop_df = self.data.loc[self.data["loop"].eq(loop)].copy()
 
-        site_id_to_int = {v: k for k, v in enumerate(df["site_id"].unique())}
-        ax = df.assign(site_id_n=df["site_id"].map(site_id_to_int)).plot(
-            y="site_id_n", x="loop_tdelta", style=".-", fontsize=10
+        site_id_to_int = {v: k for k, v in enumerate(loop_df["site_id"].unique())}
+        loop_df = loop_df.assign(site_id_n=loop_df["site_id"].map(site_id_to_int))
+
+        if ax is None:
+            fig, ax = plt.subplots()
+        else:
+            fig = ax.figure.get_figure(root=True)
+
+        _ = plt.plot(
+            loop_df["loop_tdelta"],
+            loop_df["site_id_n"],
+            marker="x",
+            markerfacecolor=None,
         )
         _ = ax.set_yticks(
             ticks=list(site_id_to_int.values()), labels=list(site_id_to_int.keys())
         )
+        t0: pd.Timestamp = loop_df.loc[
+            loop_df["loop_tdelta"].idxmin(), "datetime"
+        ].to_pydatetime()
+
+        set_datetime_secondary_axis(ax, t0)
+
+        return fig, ax
 
     def loop_summary(self) -> pd.DataFrame:
         """Return a summary of the observations by loop."""
